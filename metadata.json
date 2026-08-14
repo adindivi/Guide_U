@@ -1,0 +1,6 @@
+{
+  "name": "가유 (Guide U)",
+  "description": "도착지와 목적을 바탕으로 날씨, 이동 동선, 맞춤 예절, 준비물 등을 분석해 제공하는 센스만점 라이프 가이드 서비스",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
