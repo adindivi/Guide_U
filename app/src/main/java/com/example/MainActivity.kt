@@ -4,6 +4,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.*
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -74,10 +78,42 @@ fun GuideUApp(viewModel: GuideUViewModel) {
                     .fillMaxWidth()
                     .weight(1f)
             ) {
-                if (currentScreen == "home") {
-                    HomeScreen(viewModel = viewModel)
-                } else {
-                    DashboardScreen(viewModel = viewModel)
+                androidx.compose.animation.AnimatedContent(
+                    targetState = currentScreen,
+                    transitionSpec = {
+                        if (targetState == "dashboard") {
+                            // Slide in from right (push)
+                            (androidx.compose.animation.slideInHorizontally(
+                                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 420f),
+                                initialOffsetX = { fullWidth -> fullWidth }
+                            ) + androidx.compose.animation.fadeIn(animationSpec = androidx.compose.animation.core.tween(220)))
+                            .togetherWith(
+                                androidx.compose.animation.slideOutHorizontally(
+                                    animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 420f),
+                                    targetOffsetX = { fullWidth -> -fullWidth / 3 }
+                                ) + androidx.compose.animation.fadeOut(animationSpec = androidx.compose.animation.core.tween(200))
+                            )
+                        } else {
+                            // Slide in from left (pop/back)
+                            (androidx.compose.animation.slideInHorizontally(
+                                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 420f),
+                                initialOffsetX = { fullWidth -> -fullWidth / 3 }
+                            ) + androidx.compose.animation.fadeIn(animationSpec = androidx.compose.animation.core.tween(220)))
+                            .togetherWith(
+                                androidx.compose.animation.slideOutHorizontally(
+                                    animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 420f),
+                                    targetOffsetX = { fullWidth -> fullWidth }
+                                ) + androidx.compose.animation.fadeOut(animationSpec = androidx.compose.animation.core.tween(200))
+                            )
+                        }
+                    },
+                    label = "screenTransition"
+                ) { screen ->
+                    if (screen == "home") {
+                        HomeScreen(viewModel = viewModel)
+                    } else {
+                        DashboardScreen(viewModel = viewModel)
+                    }
                 }
             }
         }

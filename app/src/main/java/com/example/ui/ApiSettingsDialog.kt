@@ -1,9 +1,13 @@
 package com.example.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,8 +23,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -52,6 +60,9 @@ fun ApiSettingsDialog(
     var activeTab by remember { mutableStateOf("keys") }
 
     val focusManager = LocalFocusManager.current
+    val haptic = LocalHapticFeedback.current
+    val coroutineScope = rememberCoroutineScope()
+    val offsetY = remember { Animatable(0f) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -61,45 +72,128 @@ fun ApiSettingsDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .fillMaxHeight(0.85f)
+                .graphicsLayer {
+                    translationY = offsetY.value
+                    alpha = (1f - (offsetY.value / 1000f)).coerceIn(0.2f, 1f)
+                }
                 .clickable(
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     indication = null
                 ) {
                     focusManager.clearFocus()
                 }
-                .imePadding() // 키보드 연동 화면 자동 스케일
+                .imePadding()
                 .clip(RoundedCornerShape(28.dp))
                 .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(28.dp)),
             color = Color.White
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Dialog header
+                // Top drag grab handle (Swipe-to-Dismiss trigger)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    if (offsetY.value > 220f) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        coroutineScope.launch {
+                                            offsetY.animateTo(1000f, tween(160))
+                                            onDismiss()
+                                        }
+                                    } else {
+                                        coroutineScope.launch {
+                                            offsetY.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 400f))
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    coroutineScope.launch { offsetY.animateTo(0f) }
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val next = (offsetY.value + dragAmount).coerceAtLeast(0f)
+                                    coroutineScope.launch { offsetY.snapTo(next) }
+                                }
+                            )
+                        }
+                        .padding(top = 10.dp, bottom = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(40.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(Color(0xFFCBD5E1))
+                    )
+                }
+
+                // Dialog header (Also draggable to swipe dismiss)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    if (offsetY.value > 220f) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        coroutineScope.launch {
+                                            offsetY.animateTo(1000f, tween(160))
+                                            onDismiss()
+                                        }
+                                    } else {
+                                        coroutineScope.launch {
+                                            offsetY.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 400f))
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    coroutineScope.launch { offsetY.animateTo(0f) }
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val next = (offsetY.value + dragAmount).coerceAtLeast(0f)
+                                    coroutineScope.launch { offsetY.snapTo(next) }
+                                }
+                            )
+                        }
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "🔐 사용자 프로필 & API 설정",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color(0xFF0F172A)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppleContainerIcon(
+                            icon = "⚙️",
+                            size = 36.dp,
+                            cornerRadius = 10.dp,
+                            fontSize = 18.sp
                         )
-                        Text(
-                            text = "모바일 가이드 서비스용 연동 관리",
-                            fontSize = 11.sp,
-                            color = Color.Gray
-                        )
+                        Column {
+                            Text(
+                                text = "연결 설정과 상태 점검",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color(0xFF0F172A)
+                            )
+                            Text(
+                                text = "원활한 길 안내를 위한 설정을 관리해요",
+                                fontSize = 11.sp,
+                                color = Color(0xFF64748B)
+                            )
+                        }
                     }
 
                     IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "닫기",
-                            tint = Color.Gray
+                        AppleContainerIcon(
+                            icon = "✕",
+                            size = 28.dp,
+                            cornerRadius = 8.dp,
+                            fontSize = 12.sp,
+                            backgroundColor = Color(0xFFF5F5F7)
                         )
                     }
                 }
@@ -123,10 +217,10 @@ fun ApiSettingsDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "🔑 API 키 입력",
+                            text = "🔑 연결 열쇠",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (activeTab == "keys") Color(0xFF0284C7) else Color(0xFF64748B)
+                            color = if (activeTab == "keys") Color(0xFF0071E3) else Color(0xFF64748B)
                         )
                     }
 
@@ -140,10 +234,10 @@ fun ApiSettingsDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "📡 API 실시간 진단테스트",
+                            text = "📡 연결 상태 점검",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (activeTab == "diagnosis") Color(0xFF0284C7) else Color(0xFF64748B)
+                            color = if (activeTab == "diagnosis") Color(0xFF0071E3) else Color(0xFF64748B)
                         )
                     }
                 }
@@ -162,37 +256,37 @@ fun ApiSettingsDialog(
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Text(
-                                text = "💡 서비스 연동을 위한 전용 API 키를 입력하세요. 입력하신 비밀번호는 기기에 안전하게 로컬 저장됩니다.",
-                                fontSize = 10.sp,
-                                color = Color.Gray,
-                                lineHeight = 14.sp
+                                text = "💡 필요한 기능의 연결 키를 입력해주세요. 입력하신 내용은 기기에 안전하게 보관돼요.",
+                                fontSize = 11.sp,
+                                color = Color(0xFF64748B),
+                                lineHeight = 15.sp
                             )
 
                             // 1. Gemini
                             ApiKeyInputField(
-                                title = "실시간 맞춤 정보 API Key",
-                                subtitle = "행동 매너 분석 및 개인 가이드북 생성용",
+                                title = "맞춤 안내 AI 연결 키",
+                                subtitle = "상황별 매너 분석과 개인 맞춤 가이드를 생성해요",
                                 value = geminiKey,
                                 onValueChange = { viewModel.saveGeminiKey(it) },
-                                placeholder = "스마트 요약 서비스용 Key 입력"
+                                placeholder = "Gemini API 키를 입력해주세요"
                             )
 
                             // 2. OpenWeather
                             ApiKeyInputField(
-                                title = "날씨 (Weather) API Key",
-                                subtitle = "정밀 기상 상태 및 실시간 온도 연동용",
+                                title = "실시간 날씨 연결 키",
+                                subtitle = "현지 기온과 강수 확률을 불러와요",
                                 value = weatherKey,
                                 onValueChange = { viewModel.saveWeatherKey(it) },
-                                placeholder = "OpenWeatherMap API Key"
+                                placeholder = "OpenWeather API 키를 입력해주세요"
                             )
 
                             // 3. Maps
                             ApiKeyInputField(
-                                title = "지도 (Maps) API Key",
-                                subtitle = "경로 검색 및 카카오맵 이동시간 수집용",
+                                title = "지도 및 경로 연결 키",
+                                subtitle = "정확한 이동 시간과 거리를 계산해요",
                                 value = mapsKey,
                                 onValueChange = { viewModel.saveMapsKey(it) },
-                                placeholder = "Kakao Developers / Naver Maps SDK Key"
+                                placeholder = "Kakao 또는 Naver Maps 키를 입력해주세요"
                             )
                         }
                     } else {
@@ -204,29 +298,29 @@ fun ApiSettingsDialog(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                text = "📡 실시간 API 통신 감도 및 정상 동작 검증을 위한 진단 테스트 패널입니다.",
-                                fontSize = 10.sp,
-                                color = Color.Gray,
-                                lineHeight = 14.sp
+                                text = "📡 실시간 통신이 잘 이루어지는지 한눈에 점검해보세요.",
+                                fontSize = 11.sp,
+                                color = Color(0xFF64748B),
+                                lineHeight = 15.sp
                             )
 
                             // Diagnosis Row 1: Gemini
                             DiagnosisResultRow(
-                                name = "실시간 맞춤 정보 에이전트",
+                                name = "맞춤 안내 AI 연결",
                                 status = geminiDiagnosis,
                                 onTestClick = { viewModel.runDiagnosis("gemini") }
                             )
 
                             // Diagnosis Row 2: Weather
                             DiagnosisResultRow(
-                                name = "OpenWeather 기상 API",
+                                name = "실시간 날씨 서비스",
                                 status = weatherDiagnosis,
                                 onTestClick = { viewModel.runDiagnosis("weather") }
                             )
 
                             // Diagnosis Row 3: Maps
                             DiagnosisResultRow(
-                                name = "카카오/네이버 지도 SDK",
+                                name = "지도 및 경로 서비스",
                                 status = mapsDiagnosis,
                                 onTestClick = { viewModel.runDiagnosis("maps") }
                             )
@@ -244,8 +338,8 @@ fun ApiSettingsDialog(
                 ) {
                     Button(
                         onClick = onDismiss,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F172A)),
-                        shape = RoundedCornerShape(24.dp)
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0071E3)),
+                        shape = RoundedCornerShape(20.dp)
                     ) {
                         Text(text = "닫기", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
@@ -281,20 +375,21 @@ fun ApiKeyInputField(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            placeholder = { Text(placeholder, fontSize = 11.sp, color = Color.LightGray) },
+            placeholder = { Text(placeholder, fontSize = 11.sp, color = Color(0xFF94A3B8)) },
             modifier = Modifier.fillMaxWidth(),
             textStyle = androidx.compose.ui.text.TextStyle(
-                color = Color(0xFF0F172A),
-                fontSize = 11.sp
+                color = Color.Black,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
             ),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(20.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color(0xFF0F172A),
-                unfocusedTextColor = Color(0xFF0F172A),
+                focusedTextColor = Color.Black,
+                unfocusedTextColor = Color.Black,
                 focusedContainerColor = Color.White,
                 unfocusedContainerColor = Color.White,
-                focusedBorderColor = Color(0xFF0284C7),
-                unfocusedBorderColor = Color(0xFFE2E8F0)
+                focusedBorderColor = Color(0xFF0071E3),
+                unfocusedBorderColor = Color(0xFFCBD5E1)
             ),
             singleLine = true,
             visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
@@ -322,9 +417,9 @@ fun DiagnosisResultRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(Color(0xFFF8FAFC))
-            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(24.dp))
+            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(20.dp))
             .padding(12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -342,15 +437,15 @@ fun DiagnosisResultRow(
             // Diagnostic Status Text
             when (status) {
                 is DiagnosticStatus.Idle -> {
-                    Text(text = "진단 대기", fontSize = 10.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                    Text(text = "점검 대기", fontSize = 10.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
                 }
                 is DiagnosticStatus.Testing -> {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(10.dp), strokeWidth = 1.dp, color = Color(0xFF0284C7))
-                        Text(text = "진단 중... 📡", fontSize = 10.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                        CircularProgressIndicator(modifier = Modifier.size(10.dp), strokeWidth = 1.dp, color = Color(0xFF0071E3))
+                        Text(text = "연결 확인 중... 📡", fontSize = 10.sp, color = Color(0xFF0071E3), fontWeight = FontWeight.Bold)
                     }
                 }
                 is DiagnosticStatus.Success -> {
@@ -378,11 +473,11 @@ fun DiagnosisResultRow(
         Button(
             onClick = onTestClick,
             shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F172A)),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-            modifier = Modifier.height(28.dp)
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0071E3)),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier.height(30.dp)
         ) {
-            Text(text = "진단테스트", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text(text = "점검하기", fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

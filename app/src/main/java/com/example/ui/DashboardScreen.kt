@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.BitmapFactory
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
@@ -19,7 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -66,21 +68,29 @@ fun FadeInSlideUpContainer(
 
     val alpha by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(durationMillis = 400)
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.88f,
+            stiffness = 380f
+        ),
+        label = "containerAlpha"
     )
 
     val translateY by animateFloatAsState(
-        targetValue = if (visible) 0f else 30f,
-        animationSpec = tween(durationMillis = 400)
+        targetValue = if (visible) 0f else 28f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.82f,
+            stiffness = 350f
+        ),
+        label = "containerTranslateY"
     )
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer(
-                alpha = alpha,
-                translationY = translateY
-            )
+            .graphicsLayer {
+                this.alpha = alpha
+                this.translationY = translateY
+            }
     ) {
         content()
     }
@@ -120,37 +130,41 @@ fun DashboardScreen(viewModel: GuideUViewModel) {
                 ) {
                     Row(
                         modifier = Modifier
-                            .clickable {
+                            .debounceClickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 viewModel.goToHome()
                             }
-                            .padding(4.dp),
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFF5F5F7))
+                            .border(1.dp, Color(0xFFE5E5EA), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "뒤로가기",
-                            tint = Color(0xFF64748B),
-                            modifier = Modifier.size(16.dp)
+                            tint = Color(0xFF1D1D1F),
+                            modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "이전",
+                            text = "뒤로",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF64748B)
+                            color = Color(0xFF1D1D1F)
                         )
                     }
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(Color(android.graphics.Color.parseColor(purpose.bgColor)))
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .border(1.dp, Color(android.graphics.Color.parseColor(purpose.textColor)).copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = purpose.title,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(android.graphics.Color.parseColor(purpose.textColor))
                         )
@@ -273,18 +287,34 @@ fun HeroCard(viewModel: GuideUViewModel, purpose: Purpose) {
     val titleColor = if (highContrastActive) Color(0xFF0F172A) else Color.White
     val subtitleColor = if (highContrastActive) Color(0xFF334155) else Color.White.copy(alpha = 0.9f)
 
-    // Y축 카드 뒤집기 입체 등장 모션
-    var rotated by remember { mutableStateOf(false) }
+    // 모던 애플 스타일의 깊이감 있는 줌 및 소프트 틸트 안착 모션
+    var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        rotated = true
+        entered = true
     }
-    val rotationY by animateFloatAsState(
-        targetValue = if (rotated) 0f else -180f,
+    val scale by animateFloatAsState(
+        targetValue = if (entered) 1.0f else 0.94f,
         animationSpec = spring(
-            dampingRatio = 0.72f,
-            stiffness = 180f
+            dampingRatio = 0.78f,
+            stiffness = 340f
         ),
-        label = "heroCardFlip"
+        label = "heroCardScale"
+    )
+    val alpha by animateFloatAsState(
+        targetValue = if (entered) 1.0f else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.88f,
+            stiffness = 380f
+        ),
+        label = "heroCardAlpha"
+    )
+    val rotationX by animateFloatAsState(
+        targetValue = if (entered) 0f else 6f,
+        animationSpec = spring(
+            dampingRatio = 0.8f,
+            stiffness = 340f
+        ),
+        label = "heroCardTilt"
     )
 
     val borderShimmerBrush = rememberBorderShimmerBrush()
@@ -293,8 +323,11 @@ fun HeroCard(viewModel: GuideUViewModel, purpose: Purpose) {
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
-                this.rotationY = rotationY
-                cameraDistance = 14f * density
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+                this.rotationX = rotationX
+                cameraDistance = 16f * density
             }
             .clip(RoundedCornerShape(24.dp))
             .background(
@@ -322,7 +355,7 @@ fun HeroCard(viewModel: GuideUViewModel, purpose: Purpose) {
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = "${purpose.title} 가이드",
+                text = "${purpose.title} 맞춤 가이드",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Black,
                 color = subtitleColor
@@ -345,7 +378,7 @@ fun HeroCard(viewModel: GuideUViewModel, purpose: Purpose) {
             ) {
                 Text(text = "📍", fontSize = 12.sp)
                 Text(
-                    text = "$departure 출발",
+                    text = "$departure 에서 출발해요",
                     fontSize = 11.sp,
                     color = subtitleColor,
                     maxLines = 1,
@@ -379,7 +412,7 @@ fun WeatherCard(viewModel: GuideUViewModel) {
             ApiStatusBadge(
                 isReal = isReal,
                 realLabel = "실시간 날씨",
-                simLabel = "가상 날씨",
+                simLabel = "기본 날씨",
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(12.dp)
@@ -391,12 +424,17 @@ fun WeatherCard(viewModel: GuideUViewModel) {
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(text = "☀️", fontSize = 16.sp)
+                    AppleContainerIcon(
+                        icon = "☀️",
+                        size = 28.dp,
+                        cornerRadius = 8.dp,
+                        fontSize = 14.sp
+                    )
                     Text(
-                        text = "오늘 날씨",
-                        fontSize = 13.sp,
+                        text = "오늘의 날씨와 옷차림",
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Black,
                         color = Color(0xFF0F172A)
                     )
@@ -435,10 +473,10 @@ fun WeatherCard(viewModel: GuideUViewModel) {
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = "강수 $weatherPop%",
+                            text = "비 올 확률 $weatherPop%",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
-                            color = Color(0xFF3B82F6)
+                            color = Color(0xFF0071E3)
                         )
                     }
                 }
@@ -447,26 +485,32 @@ fun WeatherCard(viewModel: GuideUViewModel) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(Color(0xFFF1F5F9))
                         .padding(14.dp),
                     verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(text = "🧥", fontSize = 14.sp)
+                    AppleContainerIcon(
+                        icon = "🧥",
+                        size = 28.dp,
+                        cornerRadius = 8.dp,
+                        fontSize = 14.sp,
+                        backgroundColor = Color.White
+                    )
                     Column {
                         Text(
-                            text = "추천 복장",
-                            fontSize = 11.sp,
+                            text = "어울리는 옷차림",
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Black,
                             color = Color(0xFF0F172A)
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = weatherClothing,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = Color(0xFF475569),
-                            lineHeight = 14.sp
+                            lineHeight = 15.sp
                         )
                     }
                 }
@@ -510,43 +554,83 @@ fun TransitCard(viewModel: GuideUViewModel) {
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(text = "🏃", fontSize = 16.sp)
+                    AppleContainerIcon(
+                        icon = "🏃",
+                        size = 28.dp,
+                        cornerRadius = 8.dp,
+                        fontSize = 14.sp
+                    )
                     Text(
-                        text = "이동 경로",
-                        fontSize = 13.sp,
+                        text = "이동하는 방법",
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Black,
                         color = Color(0xFF0F172A)
                     )
                 }
 
-                // 3-Tab Selector
-                Row(
+                // Segmented Control (Toss & Apple Style)
+                val haptic = LocalHapticFeedback.current
+                val tabs = remember { listOf("car" to "🚘 차", "pub" to "🚌 대중교통", "walk" to "🚶 도보") }
+                val activeIndex = tabs.indexOfFirst { it.first == selectedTransitType }.coerceAtLeast(0)
+
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(42.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFFEFF6FF))
-                        .padding(4.dp)
+                        .background(Color(0xFFF1F5F9))
+                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(24.dp))
+                        .padding(3.dp)
                 ) {
-                    val tabs = listOf("car" to "🚘 차", "pub" to "🚌 대중교통", "walk" to "🚶 도보")
-                    tabs.forEach { (type, label) ->
-                        val active = selectedTransitType == type
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(if (active) Color.White else Color.Transparent)
-                                .clickable { viewModel.setTransitType(type) }
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 11.sp,
-                                fontWeight = if (active) FontWeight.Black else FontWeight.Bold,
-                                color = if (active) Color(0xFF0284C7) else Color(0xFF64748B)
-                            )
+                    val tabWidth = maxWidth / tabs.size
+                    val indicatorOffset by animateDpAsState(
+                        targetValue = tabWidth * activeIndex,
+                        animationSpec = spring(
+                            dampingRatio = 0.8f,
+                            stiffness = 400f
+                        ),
+                        label = "segmentIndicator"
+                    )
+
+                    // Sliding Active Indicator Background with subtle elevation
+                    Box(
+                        modifier = Modifier
+                            .offset(x = indicatorOffset)
+                            .width(tabWidth)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(21.dp))
+                            .background(Color.White)
+                            .border(1.dp, Color(0xFFE2E8F0).copy(alpha = 0.8f), RoundedCornerShape(21.dp))
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        tabs.forEach { (type, label) ->
+                            val active = selectedTransitType == type
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(21.dp))
+                                    .clickable {
+                                        if (!active) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            viewModel.setTransitType(type)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (active) FontWeight.Black else FontWeight.SemiBold,
+                                    color = if (active) Color(0xFF0071E3) else Color(0xFF64748B)
+                                )
+                            }
                         }
                     }
                 }
@@ -592,17 +676,24 @@ fun TransitCard(viewModel: GuideUViewModel) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(Color(0xFFEFF6FF))
+                        .border(1.dp, Color(0xFFDBEAFE), RoundedCornerShape(18.dp))
                         .padding(14.dp),
                     verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(text = "⏰", fontSize = 14.sp)
+                    AppleContainerIcon(
+                        icon = "⏰",
+                        size = 28.dp,
+                        cornerRadius = 8.dp,
+                        fontSize = 14.sp,
+                        backgroundColor = Color.White
+                    )
                     Column {
                         Text(
-                            text = "추천 출발 시간",
-                            fontSize = 11.sp,
+                            text = "출발 추천 시간",
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Black,
                             color = Color(0xFF0F172A)
                         )
@@ -618,6 +709,48 @@ fun TransitCard(viewModel: GuideUViewModel) {
             }
         }
     }
+}
+
+/**
+ * AI 응답 텍스트를 단계별로 자연스럽게 한 글자씩 타이핑하며 노출하는 마이크로 애니메이션 컴포저블
+ */
+@Composable
+fun TypingAnimatedText(
+    text: String,
+    startDelayMillis: Long = 0L,
+    charDelayMillis: Long = 14L,
+    color: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit = 11.sp,
+    lineHeight: androidx.compose.ui.unit.TextUnit = 16.sp,
+    fontWeight: FontWeight = FontWeight.Bold,
+    modifier: Modifier = Modifier
+) {
+    var displayedLength by remember(text) { mutableIntStateOf(0) }
+
+    LaunchedEffect(text) {
+        displayedLength = 0
+        if (startDelayMillis > 0) {
+            delay(startDelayMillis)
+        }
+        val totalLen = text.length
+        val step = if (totalLen > 100) 3 else if (totalLen > 50) 2 else 1
+        var current = 0
+        while (current < totalLen) {
+            current = (current + step).coerceAtMost(totalLen)
+            displayedLength = current
+            delay(charDelayMillis)
+        }
+    }
+
+    Text(
+        text = text.take(displayedLength),
+        fontSize = fontSize,
+        color = color,
+        lineHeight = lineHeight,
+        fontWeight = fontWeight,
+        style = LocalTextStyle.current.copy(lineBreak = LineBreak.Paragraph),
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -688,12 +821,17 @@ fun EtiquetteCard(viewModel: GuideUViewModel, purpose: Purpose) {
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(text = "👥", fontSize = 16.sp)
+                    AppleContainerIcon(
+                        icon = "👥",
+                        size = 28.dp,
+                        cornerRadius = 8.dp,
+                        fontSize = 14.sp
+                    )
                     Text(
-                        text = "맞춤 행동 예절",
-                        fontSize = 13.sp,
+                        text = "기억해 둘 행동 예절",
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Black,
                         color = Color(0xFF0F172A)
                     )
@@ -727,13 +865,11 @@ fun EtiquetteCard(viewModel: GuideUViewModel, purpose: Purpose) {
                                     .border(1.dp, colors.second.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
                                     .padding(14.dp)
                             ) {
-                                Text(
+                                TypingAnimatedText(
                                     text = item.replace("**", ""),
-                                    fontSize = 11.sp,
-                                    color = colors.third,
-                                    lineHeight = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    style = LocalTextStyle.current.copy(lineBreak = LineBreak.Paragraph)
+                                    startDelayMillis = idx * 250L,
+                                    charDelayMillis = 18L,
+                                    color = colors.third
                                 )
                             }
                         }
@@ -750,8 +886,8 @@ fun EtiquetteCard(viewModel: GuideUViewModel, purpose: Purpose) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "💬 유저 실시간 팁",
-                            fontSize = 11.sp,
+                            text = "💬 함께 나누는 꿀팁",
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF64748B)
                         )
@@ -764,13 +900,13 @@ fun EtiquetteCard(viewModel: GuideUViewModel, purpose: Purpose) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(24.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .background(Color(0xFFF1F5F9))
                                 .padding(16.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "💬 첫 번째 꿀팁을 등록해 주세요!",
+                                text = "💬 아직 등록된 이야기가 없어요. 첫 번째 꿀팁을 남겨주세요.",
                                 fontSize = 11.sp,
                                 color = Color.Gray,
                                 textAlign = TextAlign.Center
@@ -781,7 +917,7 @@ fun EtiquetteCard(viewModel: GuideUViewModel, purpose: Purpose) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(24.dp))
+                                    .clip(RoundedCornerShape(20.dp))
                                     .background(Color(0xFFF1F5F9))
                                     .padding(12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -799,7 +935,7 @@ fun EtiquetteCard(viewModel: GuideUViewModel, purpose: Purpose) {
                                     Text(
                                         text = "✍️ ${tip.author}",
                                         fontSize = 9.sp,
-                                        color = Color(0xFF0284C7),
+                                        color = Color(0xFF0071E3),
                                         fontWeight = FontWeight.Black
                                     )
                                 }
@@ -808,9 +944,9 @@ fun EtiquetteCard(viewModel: GuideUViewModel, purpose: Purpose) {
 
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(24.dp))
+                                        .clip(RoundedCornerShape(20.dp))
                                         .background(Color.White)
-                                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(24.dp))
+                                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(20.dp))
                                         .clickable { viewModel.likeCommunityTip(tip.id) }
                                         .padding(horizontal = 10.dp, vertical = 4.dp),
                                     contentAlignment = Alignment.Center
@@ -843,7 +979,7 @@ fun EtiquetteCard(viewModel: GuideUViewModel, purpose: Purpose) {
                         onValueChange = { userTipText = it },
                         placeholder = {
                             Text(
-                                "꿀팁 공유하기...",
+                                "나만의 유용한 팁을 알려주세요",
                                 fontSize = 11.sp,
                                 color = Color.Gray
                             )
@@ -855,13 +991,13 @@ fun EtiquetteCard(viewModel: GuideUViewModel, purpose: Purpose) {
                             color = Color(0xFF0F172A),
                             fontSize = 11.sp
                         ),
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(20.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color(0xFF0F172A),
                             unfocusedTextColor = Color(0xFF0F172A),
                             focusedContainerColor = Color(0xFFF1F5F9),
                             unfocusedContainerColor = Color(0xFFF1F5F9),
-                            focusedBorderColor = Color(0xFF0284C7),
+                            focusedBorderColor = Color(0xFF0071E3),
                             unfocusedBorderColor = Color.Transparent
                         ),
                         singleLine = true
@@ -873,14 +1009,14 @@ fun EtiquetteCard(viewModel: GuideUViewModel, purpose: Purpose) {
                                 viewModel.addCommunityTip(userTipText, "익명 비서")
                                 userTipText = ""
                             } else {
-                                viewModel.triggerToast("⚠️ 내용을 입력해 주세요.")
+                                viewModel.triggerToast("⚠️ 공유할 내용을 먼저 적어주세요.")
                             }
                         },
-                        shape = RoundedCornerShape(24.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0071E3)),
                         contentPadding = PaddingValues(horizontal = 14.dp)
                     ) {
-                        Text(text = "등록", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(text = "남기기", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -918,12 +1054,17 @@ fun ChecklistCard(viewModel: GuideUViewModel, purposeId: String) {
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(text = "✅", fontSize = 16.sp)
+                    AppleContainerIcon(
+                        icon = "📋",
+                        size = 28.dp,
+                        cornerRadius = 8.dp,
+                        fontSize = 14.sp
+                    )
                     Text(
-                        text = "가방 속 준비물",
-                        fontSize = 13.sp,
+                        text = "꼭 챙겨야 할 준비물",
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Black,
                         color = Color(0xFF0F172A)
                     )
@@ -934,13 +1075,13 @@ fun ChecklistCard(viewModel: GuideUViewModel, purposeId: String) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(Color(0xFFF1F5F9))
                         .padding(18.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "준비물 체크리스트가 비어있습니다.",
+                        text = "챙겨야 할 준비물이 아직 없어요.",
                         fontSize = 11.sp,
                         color = Color.Gray,
                         textAlign = TextAlign.Center
@@ -950,12 +1091,26 @@ fun ChecklistCard(viewModel: GuideUViewModel, purposeId: String) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     currentList.forEachIndexed { idx, item ->
                         val isChecked = checkedSet.contains(item)
+                        val checkScale by animateFloatAsState(
+                            targetValue = if (isChecked) 1f else 0.82f,
+                            animationSpec = spring(
+                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                                stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+                            ),
+                            label = "checkScale"
+                        )
+                        val checkBgColor by animateColorAsState(
+                            targetValue = if (isChecked) Color(0xFF0071E3) else Color(0xFFE2E8F0),
+                            animationSpec = tween(180),
+                            label = "checkBgColor"
+                        )
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(24.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .background(Color(0xFFF1F5F9))
-                                .clickable {
+                                .bounceClick(scaleDown = 0.98f) {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     viewModel.toggleCheckedItem(purposeId, item)
                                 }
@@ -968,12 +1123,15 @@ fun ChecklistCard(viewModel: GuideUViewModel, purposeId: String) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                // 토스식 미니멀 원형 체크 배지
                                 Box(
                                     modifier = Modifier
                                         .requiredSize(18.dp)
+                                        .graphicsLayer {
+                                            scaleX = checkScale
+                                            scaleY = checkScale
+                                        }
                                         .clip(androidx.compose.foundation.shape.CircleShape)
-                                        .background(if (isChecked) Color(0xFF0284C7) else Color(0xFFE2E8F0)),
+                                        .background(checkBgColor),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (isChecked) {
@@ -1023,7 +1181,7 @@ fun ChecklistCard(viewModel: GuideUViewModel, purposeId: String) {
                     onValueChange = { newChecklistText = it },
                     placeholder = {
                         Text(
-                            "준비물 추가...",
+                            "더 챙길 물건을 적어주세요",
                             fontSize = 11.sp,
                             color = Color.Gray
                         )
@@ -1035,13 +1193,13 @@ fun ChecklistCard(viewModel: GuideUViewModel, purposeId: String) {
                         color = Color(0xFF0F172A),
                         fontSize = 11.sp
                     ),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color(0xFF0F172A),
                         unfocusedTextColor = Color(0xFF0F172A),
                         focusedContainerColor = Color(0xFFF1F5F9),
                         unfocusedContainerColor = Color(0xFFF1F5F9),
-                        focusedBorderColor = Color(0xFF0284C7),
+                        focusedBorderColor = Color(0xFF0071E3),
                         unfocusedBorderColor = Color.Transparent
                     ),
                     singleLine = true
@@ -1053,14 +1211,14 @@ fun ChecklistCard(viewModel: GuideUViewModel, purposeId: String) {
                             viewModel.addNewChecklistItem(newChecklistText)
                             newChecklistText = ""
                         } else {
-                            viewModel.triggerToast("⚠️ 내용을 입력해 주세요.")
+                            viewModel.triggerToast("⚠️ 챙길 물건의 이름을 적어주세요.")
                         }
                     },
-                    shape = RoundedCornerShape(24.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F172A)),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0071E3)),
                     contentPadding = PaddingValues(horizontal = 14.dp)
                 ) {
-                    Text(text = "추가", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(text = "담기", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1083,12 +1241,17 @@ fun BudgetCard(viewModel: GuideUViewModel, purpose: Purpose) {
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(text = "💵", fontSize = 16.sp)
+                AppleContainerIcon(
+                    icon = "💵",
+                    size = 28.dp,
+                    cornerRadius = 8.dp,
+                    fontSize = 14.sp
+                )
                 Text(
-                    text = "추천 예산 및 선물",
-                    fontSize = 13.sp,
+                    text = "예산과 선물 팁",
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Black,
                     color = Color(0xFF0F172A)
                 )
@@ -1107,15 +1270,15 @@ fun BudgetCard(viewModel: GuideUViewModel, purpose: Purpose) {
                 ) {
                     Column {
                         Text(
-                            text = "추천 예산 대역",
-                            fontSize = 9.sp,
+                            text = "알맞은 예산",
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0284C7)
+                            color = Color(0xFF0071E3)
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = purpose.suggestedBudget,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Black,
                             color = Color(0xFF0F172A),
                             maxLines = 1,
@@ -1133,15 +1296,15 @@ fun BudgetCard(viewModel: GuideUViewModel, purpose: Purpose) {
                 ) {
                     Column {
                         Text(
-                            text = "인기 추천 품목",
-                            fontSize = 9.sp,
+                            text = "자주 주고받는 선물",
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF2E7D32)
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = purpose.giftSummary,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
                             color = Color(0xFF0F172A),
                             maxLines = 1,
@@ -1153,8 +1316,8 @@ fun BudgetCard(viewModel: GuideUViewModel, purpose: Purpose) {
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "추천 상품",
-                    fontSize = 9.sp,
+                    text = "센스 있는 선물 목록",
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF94A3B8)
                 )
@@ -1168,9 +1331,9 @@ fun BudgetCard(viewModel: GuideUViewModel, purpose: Purpose) {
                     purpose.gifts.forEach { gift ->
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(24.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .background(Color(0xFFF1F5F9))
-                                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(24.dp))
+                                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(20.dp))
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(
@@ -1210,12 +1373,17 @@ fun MbtiPlaceCard(viewModel: GuideUViewModel) {
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(text = "🥂", fontSize = 16.sp)
+                AppleContainerIcon(
+                    icon = "🥂",
+                    size = 28.dp,
+                    cornerRadius = 8.dp,
+                    fontSize = 14.sp
+                )
                 Text(
-                    text = "성향별 장소 추천",
-                    fontSize = 13.sp,
+                    text = "내 취향에 맞는 장소",
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Black,
                     color = Color(0xFF0F172A)
                 )
@@ -1224,7 +1392,7 @@ fun MbtiPlaceCard(viewModel: GuideUViewModel) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(Color(0xFFF1F5F9))
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1236,16 +1404,16 @@ fun MbtiPlaceCard(viewModel: GuideUViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "🤫 조용함",
+                            text = "🤫 차분한 곳",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF047857)
                         )
                         Text(
-                            text = "활기참 🥳",
+                            text = "활기찬 곳 🥳",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0369A1)
+                            color = Color(0xFF0071E3)
                         )
                     }
 
@@ -1258,8 +1426,8 @@ fun MbtiPlaceCard(viewModel: GuideUViewModel) {
                             onValueChange = { viewModel.setMbtiEI(it) },
                             valueRange = 0f..100f,
                             colors = SliderDefaults.colors(
-                                thumbColor = Color(0xFF0284C7),
-                                activeTrackColor = Color(0xFF0284C7)
+                                thumbColor = Color(0xFF0071E3),
+                                activeTrackColor = Color(0xFF0071E3)
                             ),
                             modifier = Modifier.weight(1f)
                         )
@@ -1282,7 +1450,7 @@ fun MbtiPlaceCard(viewModel: GuideUViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "동행 인원",
+                        text = "함께하는 인원",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF475569)
@@ -1326,7 +1494,7 @@ fun MbtiPlaceCard(viewModel: GuideUViewModel) {
                 }
             }
 
-            // 엇박자 Crossfade 전환 애니메이션 탑재 (토스 감성)
+            // 엇박자 Crossfade 전환 애니메이션
             androidx.compose.animation.Crossfade(
                 targetState = isE,
                 animationSpec = tween(durationMillis = 350)
@@ -1348,7 +1516,7 @@ fun MbtiPlaceCard(viewModel: GuideUViewModel) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(24.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .background(Color(0xFFF1F5F9))
                                 .padding(12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1374,7 +1542,7 @@ fun MbtiPlaceCard(viewModel: GuideUViewModel) {
                                     text = place.menu,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (targetIsE) Color(0xFF0284C7) else Color(0xFF047857)
+                                    color = if (targetIsE) Color(0xFF0071E3) else Color(0xFF047857)
                                 )
                                 Text(
                                     text = place.rating,
@@ -1404,7 +1572,6 @@ fun SummaryShareCard(viewModel: GuideUViewModel, purpose: Purpose) {
     val context = LocalContext.current
     var isSavingPdf by remember { mutableStateOf(false) }
 
-    // 배달의 민족 스타일 캐릭터 일러스트 로더 (로컬 파일 시스템 절대경로 로드 설계)
     val guideCharacterBitmap = remember {
         try {
             val file = java.io.File("c:/Users/user/Desktop/Guide_U/assets/guide_u_character.jpg")
@@ -1431,13 +1598,12 @@ fun SummaryShareCard(viewModel: GuideUViewModel, purpose: Purpose) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                // 배달의 민족 캐릭터 일러스트 렌더링 프레임
                 if (guideCharacterBitmap != null) {
                     Image(
                         bitmap = guideCharacterBitmap,
                         contentDescription = "가방 멘 가유 여행 캐릭터 일러스트",
                         modifier = Modifier
-                            .size(140.dp) // 적절한 시각 비율
+                            .size(140.dp)
                             .clip(RoundedCornerShape(24.dp))
                             .border(1.dp, Color(0xFFCCFBF1), RoundedCornerShape(24.dp)),
                         contentScale = ContentScale.Crop
@@ -1448,14 +1614,14 @@ fun SummaryShareCard(viewModel: GuideUViewModel, purpose: Purpose) {
                 }
 
                 Text(
-                    text = "가이드북 생성 완료!",
-                    fontSize = 14.sp,
+                    text = "오늘의 맞춤 안내서 완성",
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFF1E293B),
                     modifier = Modifier.padding(top = 4.dp)
                 )
                 Text(
-                    text = "하루 일정을 이미지나 카톡으로 바로 전송해보세요.",
+                    text = "정리된 하루 일정을 바로 공유해보세요.",
                     fontSize = 11.sp,
                     color = Color.Gray,
                     modifier = Modifier.padding(top = 2.dp),
@@ -1467,9 +1633,9 @@ fun SummaryShareCard(viewModel: GuideUViewModel, purpose: Purpose) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(Color.White)
-                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(24.dp))
+                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(20.dp))
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -1482,7 +1648,7 @@ fun SummaryShareCard(viewModel: GuideUViewModel, purpose: Purpose) {
                         text = "📱 가유 (Guide U)",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Black,
-                        color = Color(0xFF0284C7)
+                        color = Color(0xFF0071E3)
                     )
                 }
 
@@ -1496,8 +1662,8 @@ fun SummaryShareCard(viewModel: GuideUViewModel, purpose: Purpose) {
                         color = Color(0xFF0F172A)
                     )
                     Text(
-                        text = "$departure ➔ 도착 약 ${transitTime}분 ($transitDistance)",
-                        fontSize = 10.sp,
+                        text = "$departure 에서 출발해서 약 ${transitTime}분 소요 ($transitDistance)",
+                        fontSize = 11.sp,
                         color = Color.Gray,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -1506,7 +1672,7 @@ fun SummaryShareCard(viewModel: GuideUViewModel, purpose: Purpose) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(Color(0xFFF8FAFC))
                         .padding(12.dp)
                 ) {
@@ -1530,7 +1696,7 @@ fun SummaryShareCard(viewModel: GuideUViewModel, purpose: Purpose) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(Color(0xFFF8FAFC))
                             .padding(12.dp)
                     ) {
@@ -1550,9 +1716,9 @@ fun SummaryShareCard(viewModel: GuideUViewModel, purpose: Purpose) {
                             itemsList.take(3).forEach { checkItem ->
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(24.dp))
+                                        .clip(RoundedCornerShape(20.dp))
                                         .background(Color.White)
-                                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(24.dp))
+                                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(20.dp))
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Text(
@@ -1587,15 +1753,15 @@ fun SummaryShareCard(viewModel: GuideUViewModel, purpose: Purpose) {
                         """.trimIndent()
                         val clip = ClipData.newPlainText("가유 일정", clipText)
                         clipboard.setPrimaryClip(clip)
-                        viewModel.triggerToast("🔗 가이드 정보가 복사되었습니다!")
+                        viewModel.triggerToast("🔗 가이드 일정이 클립보드에 복사되었어요.")
                     },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFEE500)),
                     contentPadding = PaddingValues(vertical = 12.dp)
                 ) {
                     Text(
-                        text = "카카오톡 일정 공유",
+                        text = "일정 복사해서 공유하기",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Black,
                         color = Color(0xFF191919)
@@ -1605,15 +1771,15 @@ fun SummaryShareCard(viewModel: GuideUViewModel, purpose: Purpose) {
                 Button(
                     onClick = {
                         isSavingPdf = true
-                        viewModel.triggerToast("📄 PDF 보고서를 생성 중입니다...")
+                        viewModel.triggerToast("📄 일정 문서를 만들고 있어요...")
                     },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F172A)),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0071E3)),
                     contentPadding = PaddingValues(vertical = 12.dp)
                 ) {
                     Text(
-                        text = "PDF로 저장하기",
+                        text = "문서로 저장하기",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Black,
                         color = Color.White
@@ -1640,9 +1806,9 @@ fun SummaryShareCard(viewModel: GuideUViewModel, purpose: Purpose) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    CircularProgressIndicator(color = Color(0xFF0284C7))
+                    CircularProgressIndicator(color = Color(0xFF0071E3))
                     Text(
-                        text = "PDF 저장 중...",
+                        text = "일정 문서를 만들고 있어요",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF0F172A)
@@ -1651,7 +1817,7 @@ fun SummaryShareCard(viewModel: GuideUViewModel, purpose: Purpose) {
                     LaunchedEffect(Unit) {
                         delay(2000)
                         isSavingPdf = false
-                        viewModel.triggerToast("✅ PDF 가이드가 저장되었습니다!")
+                        viewModel.triggerToast("✅ 일정 문서가 안전하게 저장되었어요.")
                     }
                 }
             }
@@ -1729,10 +1895,15 @@ fun SystemIntegrationStatusCard(viewModel: GuideUViewModel) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(text = "📡", fontSize = 14.sp)
+                    AppleContainerIcon(
+                        icon = "📡",
+                        size = 24.dp,
+                        cornerRadius = 6.dp,
+                        fontSize = 12.sp
+                    )
                     Text(
-                        text = "시스템 데이터 상태",
-                        fontSize = 11.sp,
+                        text = "실시간 연결 상태",
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Black,
                         color = Color(0xFF1E293B)
                     )

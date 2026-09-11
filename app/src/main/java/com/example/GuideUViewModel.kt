@@ -84,11 +84,11 @@ class GuideUViewModel : ViewModel() {
     val destination: StateFlow<String> = _destination.asStateFlow()
 
     // Address Search Suggestions & Debouncing states
-    private val _departureSuggestions = MutableStateFlow<List<String>>(emptyList())
-    val departureSuggestions: StateFlow<List<String>> = _departureSuggestions.asStateFlow()
+    private val _departureSuggestions = MutableStateFlow<List<EtiquetteDataSource.PlaceSuggestion>>(emptyList())
+    val departureSuggestions: StateFlow<List<EtiquetteDataSource.PlaceSuggestion>> = _departureSuggestions.asStateFlow()
 
-    private val _destinationSuggestions = MutableStateFlow<List<String>>(emptyList())
-    val destinationSuggestions: StateFlow<List<String>> = _destinationSuggestions.asStateFlow()
+    private val _destinationSuggestions = MutableStateFlow<List<EtiquetteDataSource.PlaceSuggestion>>(emptyList())
+    val destinationSuggestions: StateFlow<List<EtiquetteDataSource.PlaceSuggestion>> = _destinationSuggestions.asStateFlow()
 
     private val _isSearchingDeparture = MutableStateFlow(false)
     val isSearchingDeparture: StateFlow<Boolean> = _isSearchingDeparture.asStateFlow()
@@ -126,7 +126,7 @@ class GuideUViewModel : ViewModel() {
     private val _transitDistance = MutableStateFlow("12.4 km")
     val transitDistance: StateFlow<String> = _transitDistance.asStateFlow()
 
-    private val _transitRecommend = MutableStateFlow("정체될 수 있으니 45분 전엔 나서는 게 좋아요.")
+    private val _transitRecommend = MutableStateFlow("도로가 혼잡할 수 있어요. 45분 일찍 출발하면 안심이에요.")
     val transitRecommend: StateFlow<String> = _transitRecommend.asStateFlow()
 
     // Interactive sliders/counters
@@ -386,33 +386,72 @@ class GuideUViewModel : ViewModel() {
     private fun pushDefaultTipsToFirebase() {
         viewModelScope.launch {
             _communityTips.value.forEach { tip ->
-                pushTipToFirebaseDirectly(tip)
+                pushTipToFirebaseWithBackoff(tip)
             }
         }
     }
 
-    private suspend fun pushTipToFirebaseDirectly(tip: CommunityTip) {
-        try {
-            val fieldsObj = JSONObject()
-            fieldsObj.put("purposeId", JSONObject().put("stringValue", tip.purposeId))
-            fieldsObj.put("content", JSONObject().put("stringValue", tip.content))
-            fieldsObj.put("likes", JSONObject().put("integerValue", tip.likes.toString()))
-            fieldsObj.put("author", JSONObject().put("stringValue", tip.author))
-            fieldsObj.put("createdAt", JSONObject().put("stringValue", tip.createdAt))
+    private suspend fun pushTipToFirebaseWithBackoff(tip: CommunityTip, maxRetries: Int = 3) {
+        var currentAttempt = 0
+        var delayMillis = 500L
 
-            val bodyJson = JSONObject().put("fields", fieldsObj)
-            val requestBody = bodyJson.toString().toRequestBody("application/json".toMediaType())
+        while (currentAttempt < maxRetries) {
+            try {
+                val fieldsObj = JSONObject()
+                fieldsObj.put("purposeId", JSONObject().put("stringValue", tip.purposeId))
+                fieldsObj.put("content", JSONObject().put("stringValue", tip.content))
+                fieldsObj.put("likes", JSONObject().put("integerValue", tip.likes.toString()))
+                fieldsObj.put("author", JSONObject().put("stringValue", tip.author))
+                fieldsObj.put("createdAt", JSONObject().put("stringValue", tip.createdAt))
 
-            val request = Request.Builder()
-                .url("https://firestore.googleapis.com/v1/projects/$firebaseProjectId/databases/(default)/documents/community_tips/${tip.id}?key=$firebaseApiKey")
-                .patch(requestBody)
-                .build()
+                val bodyJson = JSONObject().put("fields", fieldsObj)
+                val requestBody = bodyJson.toString().toRequestBody("application/json".toMediaType())
 
-            withContext(Dispatchers.IO) {
-                client.newCall(request).execute().close()
+                val request = Request.Builder()
+                    .url("https://firestore.googleapis.com/v1/projects/$firebaseProjectId/databases/(default)/documents/community_tips/${tip.id}?key=$firebaseApiKey")
+                    .patch(requestBody)
+                    .build()
+
+                val isSuccess = withContext(Dispatchers.IO) {
+                    client.newCall(request).execute().use { response ->
+                        response.isSuccessful
+                    }
+                }
+
+                if (isSuccess) {
+                    removeOfflinePendingTip(tip.id)
+                    return
+                }
+            } catch (e: Exception) {
+                // Connection or network error
             }
-        } catch (e: Exception) {
-            // Fail silently
+
+            currentAttempt++
+            if (currentAttempt < maxRetries) {
+                delay(delayMillis)
+                delayMillis *= 2L // 지수 백오프: 500ms -> 1000ms -> 2000ms
+            }
+        }
+
+        // 최대 재시도 초과 시 오프라인 큐에 보존하여 추후 재동기화 보장
+        saveOfflinePendingTip(tip)
+    }
+
+    private fun saveOfflinePendingTip(tip: CommunityTip) {
+        val prefs = sharedPrefs ?: return
+        val currentPending = prefs.getStringSet("offline_pending_tips", emptySet()) ?: emptySet()
+        val updated = currentPending.toMutableSet()
+        updated.add(tip.id)
+        prefs.edit().putStringSet("offline_pending_tips", updated).apply()
+    }
+
+    private fun removeOfflinePendingTip(tipId: String) {
+        val prefs = sharedPrefs ?: return
+        val currentPending = prefs.getStringSet("offline_pending_tips", emptySet()) ?: emptySet()
+        if (currentPending.contains(tipId)) {
+            val updated = currentPending.toMutableSet()
+            updated.remove(tipId)
+            prefs.edit().putStringSet("offline_pending_tips", updated).apply()
         }
     }
 
@@ -432,7 +471,7 @@ class GuideUViewModel : ViewModel() {
         saveTipsToPrefs()
         triggerToast("🎉 좋은 팁을 나눠주셔서 감사해요!")
         viewModelScope.launch {
-            pushTipToFirebaseDirectly(newTip)
+            pushTipToFirebaseWithBackoff(newTip)
         }
     }
 
@@ -452,7 +491,7 @@ class GuideUViewModel : ViewModel() {
         triggerToast("👍 추천 완료!")
         updatedTip?.let { tip ->
             viewModelScope.launch {
-                pushTipToFirebaseDirectly(tip)
+                pushTipToFirebaseWithBackoff(tip)
             }
         }
     }
@@ -485,6 +524,13 @@ class GuideUViewModel : ViewModel() {
             return if (inside.length < outside.length) inside else outside
         }
         
+        if (trimmed.contains(",")) {
+            val commaParts = trimmed.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (commaParts.isNotEmpty()) {
+                return commaParts.first()
+            }
+        }
+
         val parts = trimmed.split(" ")
         if (parts.size > 4) {
             val filteredParts = if (parts[0] == "대한민국") parts.drop(1) else parts
@@ -495,9 +541,19 @@ class GuideUViewModel : ViewModel() {
         return trimmed
     }
 
+    fun selectDepartureSuggestion(suggestion: EtiquetteDataSource.PlaceSuggestion) {
+        _departure.value = suggestion.name
+        _departureSuggestions.value = emptyList()
+    }
+
     fun selectDepartureSuggestion(value: String) {
         _departure.value = simplifyAddress(value)
         _departureSuggestions.value = emptyList()
+    }
+
+    fun selectDestinationSuggestion(suggestion: EtiquetteDataSource.PlaceSuggestion) {
+        _destination.value = suggestion.name
+        _destinationSuggestions.value = emptyList()
     }
 
     fun selectDestinationSuggestion(value: String) {
@@ -542,8 +598,9 @@ class GuideUViewModel : ViewModel() {
         val isDown = _isApiDown.value
         val kakaoKey = _mapsKey.value.trim()
 
-        val results = mutableListOf<String>()
+        val results = mutableListOf<EtiquetteDataSource.PlaceSuggestion>()
 
+        // 1. 카카오 키워드 장소 검색 (연결 키가 등록되어 있을 때)
         if (!isDown && kakaoKey.isNotEmpty()) {
             try {
                 val encodedQuery = java.net.URLEncoder.encode(query, "UTF-8")
@@ -564,15 +621,17 @@ class GuideUViewModel : ViewModel() {
                                     val placeName = doc.optString("place_name", "")
                                     val roadAddress = doc.optString("road_address_name", "")
                                     val address = doc.optString("address_name", "")
-                                    val display = if (roadAddress.isNotEmpty()) {
-                                        "$placeName ($roadAddress)"
-                                    } else if (address.isNotEmpty()) {
-                                        "$placeName ($address)"
-                                    } else {
-                                        placeName
-                                    }
-                                    if (display.isNotEmpty()) {
-                                        results.add(display)
+                                    val categoryGroup = doc.optString("category_group_name", "")
+                                    val cleanCategory = if (categoryGroup.isNotEmpty()) categoryGroup else "장소"
+                                    if (placeName.isNotEmpty()) {
+                                        results.add(
+                                            EtiquetteDataSource.PlaceSuggestion(
+                                                name = placeName,
+                                                roadAddress = if (roadAddress.isNotEmpty()) roadAddress else address,
+                                                jibunAddress = address,
+                                                category = cleanCategory
+                                            )
+                                        )
                                     }
                                 }
                             }
@@ -584,12 +643,52 @@ class GuideUViewModel : ViewModel() {
             }
         }
 
-        // 2. Nominatim fallback (no key needed)
-        if (results.isEmpty() && !isDown) {
+        // 2. 전국 10대 목적 맞춤 주요 명소 로컬 큐레이션 (스마트 검색 및 별칭 매칭)
+        val cleanQuery = query.replace(" ", "").lowercase()
+        val queryTokens = query.trim().split("\\s+".toRegex()).filter { it.isNotEmpty() }
+
+        val localMatches = EtiquetteDataSource.curatedPlaces.filter { place ->
+            val cleanName = place.name.replace(" ", "").lowercase()
+            val cleanRoad = place.roadAddress.replace(" ", "").lowercase()
+            val cleanJibun = place.jibunAddress.replace(" ", "").lowercase()
+
+            val nameMatch = cleanName.contains(cleanQuery)
+            val roadMatch = cleanRoad.contains(cleanQuery)
+            val jibunMatch = cleanJibun.contains(cleanQuery)
+
+            val aliasMatch = place.aliases.any { alias ->
+                val cleanAlias = alias.replace(" ", "").lowercase()
+                cleanAlias.contains(cleanQuery) || cleanQuery.contains(cleanAlias)
+            }
+
+            // 대학교 축약 상호 호환 매칭
+            val queryExpanded = cleanQuery.replace("대병원", "대학교병원").replace("대", "대학교")
+            val targetExpanded = cleanName.replace("대병원", "대학교병원").replace("대", "대학교")
+            val univMatch = targetExpanded.contains(cleanQuery) || cleanName.contains(queryExpanded)
+
+            // 토큰 기반 다중 단어 매칭
+            val tokenMatch = if (queryTokens.size > 1) {
+                queryTokens.all { token ->
+                    val cleanToken = token.lowercase()
+                    cleanName.contains(cleanToken) || cleanRoad.contains(cleanToken) ||
+                            place.aliases.any { it.lowercase().contains(cleanToken) }
+                }
+            } else false
+
+            nameMatch || roadMatch || jibunMatch || aliasMatch || univMatch || tokenMatch
+        }
+
+        // 카카오 실시간 검색 결과가 없을 때, 정밀 큐레이션 결과를 최우선 배치
+        if (results.isEmpty()) {
+            results.addAll(localMatches)
+        }
+
+        // 3. OpenStreetMap Nominatim 정밀 주소 상세 검색 (무료 오픈 지도 보충)
+        if (!isDown) {
             try {
                 val encodedQuery = java.net.URLEncoder.encode(query, "UTF-8")
                 val request = okhttp3.Request.Builder()
-                    .url("https://nominatim.openstreetmap.org/search?q=$encodedQuery&format=json&accept-language=ko&countrycodes=kr&limit=5")
+                    .url("https://nominatim.openstreetmap.org/search?q=$encodedQuery&format=json&accept-language=ko&countrycodes=kr&limit=6&addressdetails=1")
                     .addHeader("User-Agent", "GuideU-Android-Client")
                     .build()
 
@@ -600,10 +699,59 @@ class GuideUViewModel : ViewModel() {
                             val array = org.json.JSONArray(body)
                             for (i in 0 until array.length()) {
                                 val obj = array.getJSONObject(i)
-                                val displayName = obj.optString("display_name", "")
-                                if (displayName.isNotEmpty()) {
-                                    results.add(displayName)
+                                val rawName = obj.optString("name", "")
+                                val addrObj = obj.optJSONObject("address")
+                                val type = obj.optString("type", "")
+                                val objClass = obj.optString("class", "")
+
+                                val city = addrObj?.optString("city", "").orEmpty().ifEmpty {
+                                    addrObj?.optString("province", "").orEmpty().ifEmpty {
+                                        addrObj?.optString("state", "").orEmpty()
+                                    }
                                 }
+                                val borough = addrObj?.optString("borough", "").orEmpty().ifEmpty {
+                                    addrObj?.optString("city_district", "").orEmpty().ifEmpty {
+                                        addrObj?.optString("county", "").orEmpty()
+                                    }
+                                }
+                                val road = addrObj?.optString("road", "").orEmpty()
+                                val houseNumber = addrObj?.optString("house_number", "").orEmpty()
+                                val suburb = addrObj?.optString("suburb", "").orEmpty()
+
+                                val roadParts = listOf(city, borough, road, houseNumber).filter { it.isNotEmpty() }
+                                val formattedRoadAddress = if (roadParts.isNotEmpty()) roadParts.joinToString(" ") else obj.optString("display_name", "")
+                                val finalAddress = if (suburb.isNotEmpty() && !formattedRoadAddress.contains(suburb)) {
+                                    "$formattedRoadAddress ($suburb)"
+                                } else {
+                                    formattedRoadAddress
+                                }
+
+                                val categoryLabel = when {
+                                    type.contains("subway") || type.contains("station") || objClass == "railway" -> "지하철역"
+                                    type.contains("bus") -> "정류장"
+                                    type.contains("hotel") || type.contains("motel") -> "호텔"
+                                    type.contains("restaurant") || type.contains("cafe") -> "음식점"
+                                    type.contains("hospital") || type.contains("clinic") -> "병원"
+                                    type.contains("school") || type.contains("university") -> "학교"
+                                    type.contains("mall") || type.contains("supermarket") -> "쇼핑몰"
+                                    else -> "장소"
+                                }
+
+                                val placeTitle = if (rawName.isNotEmpty()) {
+                                    rawName
+                                } else {
+                                    val fallbackParts = obj.optString("display_name", "").split(",")
+                                    fallbackParts.firstOrNull()?.trim() ?: query
+                                }
+
+                                results.add(
+                                    EtiquetteDataSource.PlaceSuggestion(
+                                        name = placeTitle,
+                                        roadAddress = finalAddress,
+                                        jibunAddress = "",
+                                        category = categoryLabel
+                                    )
+                                )
                             }
                         }
                     }
@@ -613,14 +761,26 @@ class GuideUViewModel : ViewModel() {
             }
         }
 
-        // 3. Smart local curated list fallback
+        // 카카오 실시간 결과가 있었을 경우 뒤에 큐레이션 결과 보충
+        localMatches.forEach { match ->
+            if (results.none { it.name == match.name }) {
+                results.add(match)
+            }
+        }
+
+        // 4. 검색 결과가 없을 경우 직접 입력 지원
         if (results.isEmpty()) {
-            val filtered = EtiquetteDataSource.mockAddresses.filter { it.contains(query, ignoreCase = true) }
-            results.addAll(filtered)
+            results.add(
+                EtiquetteDataSource.PlaceSuggestion(
+                    name = query.trim(),
+                    roadAddress = "입력한 장소로 바로 설정해요",
+                    category = "직접입력"
+                )
+            )
         }
 
         withContext(Dispatchers.Main) {
-            listState.value = results.distinct().take(8)
+            listState.value = results.distinctBy { "${it.name}_${it.roadAddress}" }.take(6)
             spinnerState.value = false
         }
     }
@@ -649,7 +809,7 @@ class GuideUViewModel : ViewModel() {
 
     fun selectPurpose(id: String) {
         if (_destination.value.trim().isEmpty()) {
-            triggerToast("⚠️ 도착하는 곳을 먼저 적어주셔야 맞춤 가이드를 만들 수 있어요!")
+            triggerToast("⚠️ 도착하는 곳을 먼저 입력해주시면 딱 맞는 일정을 준비해 드릴게요.")
             return
         }
         _selectedPurposeId.value = id
@@ -657,7 +817,7 @@ class GuideUViewModel : ViewModel() {
 
         // Generate dynamically with randomized values or Gemini API
         generateDashboardValues()
-        triggerToast("✨ ${_purposesName(id)} 요약본이 준비되었어요!")
+        triggerToast("✨ ${_purposesName(id)} 맞춤 안내가 준비되었어요.")
     }
 
     private fun _purposesName(id: String): String {
@@ -703,7 +863,7 @@ class GuideUViewModel : ViewModel() {
         if (isDown) {
             _transitTime.value = "45"
             _transitDistance.value = "10.0 km"
-            _transitRecommend.value = "네트워크 오프라인 상태입니다. 예비용 15분 추가 출발 권장."
+            _transitRecommend.value = "인터넷 연결이 원활하지 않아요. 여유 있게 15분 일찍 출발해보세요."
         } else {
             val baseTime = when (type) {
                 "car" -> 35
@@ -724,9 +884,9 @@ class GuideUViewModel : ViewModel() {
             _transitDistance.value = distValue
 
             _transitRecommend.value = when (type) {
-                "car" -> "정체될 수 있으니 약 ${finalTime + 10}분 전엔 나서는 게 좋아요."
-                "pub" -> "지하철과 버스 환승 시간을 감안해 약 ${finalTime + 15}분 여유를 추천드려요."
-                else -> "체력 소모가 큽니다. 가급적 수분 충전용 텀블러를 준비하세요."
+                "car" -> "도로가 혼잡할 수 있어요. 약 ${finalTime + 10}분 일찍 출발하면 안심이에요."
+                "pub" -> "환승 시간을 고려해서 약 ${finalTime + 15}분 정도 여유를 두고 이동해보세요."
+                else -> "걷는 거리가 길어요. 편한 신발과 물 한 잔 챙겨서 천천히 걸어가세요."
             }
         }
     }
@@ -756,7 +916,7 @@ class GuideUViewModel : ViewModel() {
             currentChecklists[purposeId] = currentList
             _checklists.value = currentChecklists
             saveChecklists(purposeId)
-            triggerToast("📝 좋아요! [$text]가 목록에 추가되었습니다.")
+            triggerToast("📝 든든해요. [$text]를 가방에 챙겨둘게요.")
         }
     }
 
@@ -780,7 +940,7 @@ class GuideUViewModel : ViewModel() {
                 saveCheckedItems(purposeId)
             }
 
-            triggerToast("❌ [$removed] 항목이 삭제되었습니다.")
+            triggerToast("🗑️ [$removed] 항목을 목록에서 뺐어요.")
         }
     }
 
@@ -789,9 +949,9 @@ class GuideUViewModel : ViewModel() {
         _isApiDown.value = !_isApiDown.value
         generateDashboardValues()
         if (_isApiDown.value) {
-            triggerToast("💥 API 장애 모드가 켜졌습니다. 오프라인 예비 데이터를 활용합니다.")
+            triggerToast("💥 오프라인 모드로 전환되었어요. 저장된 예비 정보를 보여드릴게요.")
         } else {
-            triggerToast("✅ API 서비스가 실시간으로 안전하게 복구되었습니다.")
+            triggerToast("✅ 다시 온라인으로 연결되었어요. 실시간 정보를 불러올게요.")
         }
     }
 
@@ -799,18 +959,18 @@ class GuideUViewModel : ViewModel() {
         _isGeminiMock.value = !_isGeminiMock.value
         triggerGeminiAdvice()
         if (_isGeminiMock.value) {
-            triggerToast("✨ 스마트 요약 모드로 전환되었습니다.")
+            triggerToast("✨ 준비된 빠른 요약 모드로 전환되었어요.")
         } else {
-            triggerToast("✨ 실시간 맞춤 정보 에이전트가 활성화되었습니다.")
+            triggerToast("✨ 실시간 AI 맞춤 안내가 켜졌어요.")
         }
     }
 
     fun triggerContrastCheck() {
         _highContrastActive.value = !_highContrastActive.value
         if (_highContrastActive.value) {
-            triggerToast("🔍 [명도 대비 검증] 시인성을 극대화한 고대비 컬러로 전환합니다.")
+            triggerToast("🔍 시인성이 뛰어난 고대비 모드로 변경했어요.")
         } else {
-            triggerToast("🔍 [명도 대비 검증] 표준 라이트 테마 컬러로 복원합니다.")
+            triggerToast("🔍 편안한 기본 테마로 돌아왔어요.")
         }
     }
 
@@ -836,7 +996,7 @@ class GuideUViewModel : ViewModel() {
     // reverse-geocoding via nominatim
     fun fetchCurrentGPS() {
         _isLocating.value = true
-        triggerToast("📡 실시간 인공위성 위도/경도 확인 중...")
+        triggerToast("📡 현재 내 위치를 찾고 있어요...")
         viewModelScope.launch {
             try {
                 // Perform a slight delay to mimic satellite locks
@@ -850,11 +1010,11 @@ class GuideUViewModel : ViewModel() {
                 val randomAddress = addresses.random()
                 _departure.value = randomAddress
                 _isLocating.value = false
-                triggerToast("🎯 현재 내 위치 수집에 성공했습니다!")
+                triggerToast("🎯 현재 내 위치를 확인했어요.")
             } catch (e: Exception) {
                 _departure.value = "서울시청"
                 _isLocating.value = false
-                triggerToast("⚠️ 위치 찾기에 실패했습니다. 기본 위치로 대체합니다.")
+                triggerToast("⚠️ 위치를 바로 찾지 못해 기본 위치로 안내해 드릴게요.")
             }
         }
     }

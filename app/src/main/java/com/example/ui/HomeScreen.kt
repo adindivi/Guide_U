@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.GuideUViewModel
@@ -72,34 +73,39 @@ fun HomeScreen(viewModel: GuideUViewModel) {
                 .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(24.dp))
                 .padding(24.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.White)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    AppleContainerIcon(
+                        icon = "✨",
+                        size = 24.dp,
+                        cornerRadius = 7.dp,
+                        fontSize = 12.sp,
+                        backgroundColor = Color.White,
+                        borderColor = Color(0xFFE2E8F0)
+                    )
                     Text(
-                        text = "✨ 오늘의 나침반",
-                        fontSize = 9.sp,
+                        text = "가유 나침반",
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0284C7)
+                        color = Color(0xFF0071E3) // Apple Action Blue
                     )
                 }
 
                 Text(
-                    text = "어디로 떠나시나요?",
-                    fontSize = 20.sp,
+                    text = "오늘 어디로 향하시나요",
+                    fontSize = 21.sp,
                     fontWeight = FontWeight.Black,
                     color = Color(0xFF0F172A)
                 )
 
                 Text(
-                    text = "맞춤 매너와 안전한 동선을 정리했어요.",
-                    fontSize = 11.sp,
+                    text = "소중한 일정에 꼭 맞는 예절과 이동 경로를 정리해 드릴게요.",
+                    fontSize = 12.sp,
                     color = Color(0xFF64748B),
-                    lineHeight = 16.sp,
+                    lineHeight = 17.sp,
                     style = LocalTextStyle.current.copy(lineBreak = LineBreak.Paragraph)
                 )
             }
@@ -120,30 +126,48 @@ fun HomeScreen(viewModel: GuideUViewModel) {
             ) {
                 // Departure input
                 Column {
-                    Text(
-                        text = "출발지",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF64748B),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(bottom = 6.dp)
-                    )
+                    ) {
+                        AppleContainerIcon(
+                            icon = "📍",
+                            size = 20.dp,
+                            cornerRadius = 6.dp,
+                            fontSize = 11.sp
+                        )
+                        Text(
+                            text = "출발하는 곳",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF1E293B)
+                        )
+                    }
                     OutlinedTextField(
                         value = departure,
                         onValueChange = { viewModel.setDeparture(it) },
+                        placeholder = {
+                            Text(
+                                "출발할 장소를 입력해주세요",
+                                fontSize = 13.sp,
+                                color = Color(0xFF94A3B8)
+                            )
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("input_departure"),
                         textStyle = androidx.compose.ui.text.TextStyle(
-                            color = Color(0xFF0F172A),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
+                            color = Color.Black,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
                         ),
                         trailingIcon = {
                             if (isLocating || isSearchingDeparture) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp,
-                                    color = Color(0xFF0284C7)
+                                    color = Color(0xFF0071E3)
                                 )
                             } else if (departure.isNotEmpty()) {
                                 IconButton(onClick = {
@@ -160,55 +184,108 @@ fun HomeScreen(viewModel: GuideUViewModel) {
                                     },
                                     modifier = Modifier.testTag("gps_button")
                                 ) {
-                                    Text(text = "📍", fontSize = 16.sp)
+                                    AppleContainerIcon(
+                                        icon = "📍",
+                                        size = 28.dp,
+                                        cornerRadius = 8.dp,
+                                        fontSize = 13.sp
+                                    )
                                 }
                             }
                         },
-                        shape = RoundedCornerShape(24.dp), // 배민 스타일 둥글둥글한 라운딩
+                        shape = RoundedCornerShape(24.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color(0xFF0F172A),
-                            unfocusedTextColor = Color(0xFF0F172A),
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
                             focusedContainerColor = Color(0xFFF8FAFC),
                             unfocusedContainerColor = Color(0xFFF8FAFC),
-                            focusedBorderColor = Color(0xFF0284C7),
-                            unfocusedBorderColor = Color(0xFFEFF6FF)
+                            focusedBorderColor = Color(0xFF0071E3),
+                            unfocusedBorderColor = Color(0xFFE2E8F0)
                         ),
                         singleLine = true
                     )
 
-                    if (departureSuggestions.isNotEmpty()) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = departureSuggestions.isNotEmpty(),
+                        enter = androidx.compose.animation.expandVertically(
+                            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 420f)
+                        ) + androidx.compose.animation.fadeIn(animationSpec = androidx.compose.animation.core.tween(180)),
+                        exit = androidx.compose.animation.shrinkVertically(
+                            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 420f)
+                        ) + androidx.compose.animation.fadeOut(animationSpec = androidx.compose.animation.core.tween(150))
+                    ) {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = Color.White),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                            shape = RoundedCornerShape(24.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                            shape = RoundedCornerShape(20.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 6.dp)
-                                .border(1.dp, Color(0xFFEFF6FF), RoundedCornerShape(24.dp))
+                                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(20.dp))
                         ) {
                             Column {
-                                departureSuggestions.forEach { suggestion ->
+                                departureSuggestions.forEach { place ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                viewModel.selectDepartureSuggestion(suggestion)
+                                                viewModel.selectDepartureSuggestion(place)
                                             }
-                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Text(text = "📍", fontSize = 11.sp)
-                                        Text(
-                                            text = suggestion,
-                                            fontSize = 11.sp,
-                                            color = Color(0xFF334155),
-                                            fontWeight = FontWeight.Medium
+                                        AppleContainerIcon(
+                                            icon = "📍",
+                                            size = 32.dp,
+                                            cornerRadius = 10.dp,
+                                            fontSize = 15.sp
                                         )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = place.name,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF0F172A),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (place.category.isNotEmpty()) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .background(Color(0xFFEFF6FF), RoundedCornerShape(6.dp))
+                                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = place.category,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = Color(0xFF0071E3)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            if (place.displayAddress.isNotEmpty()) {
+                                                Text(
+                                                    text = place.displayAddress,
+                                                    fontSize = 12.sp,
+                                                    color = Color(0xFF64748B),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
                                     }
-                                    if (suggestion != departureSuggestions.last()) {
-                                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                                    if (place != departureSuggestions.last()) {
+                                        HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
                                     }
                                 }
                             }
@@ -218,88 +295,155 @@ fun HomeScreen(viewModel: GuideUViewModel) {
 
                 // Destination input
                 Column {
-                    Text(
-                        text = "도착지",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF64748B),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(bottom = 6.dp)
-                    )
+                    ) {
+                        AppleContainerIcon(
+                            icon = "🏁",
+                            size = 20.dp,
+                            cornerRadius = 6.dp,
+                            fontSize = 11.sp
+                        )
+                        Text(
+                            text = "도착하는 곳",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF1E293B)
+                        )
+                    }
                     OutlinedTextField(
                         value = destination,
                         onValueChange = { viewModel.setDestination(it) },
                         placeholder = {
                             Text(
-                                "도착하는 곳 검색",
+                                "도착할 장소를 입력해주세요",
                                 fontSize = 13.sp,
-                                color = Color.Gray
+                                color = Color(0xFF94A3B8)
                             )
                         },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("input_destination"),
                         textStyle = androidx.compose.ui.text.TextStyle(
-                            color = Color(0xFF0F172A),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
+                            color = Color.Black,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
                         ),
                         trailingIcon = {
                             if (isSearchingDestination) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp,
-                                    color = Color(0xFF0284C7)
+                                    color = Color(0xFF0071E3)
                                 )
                             } else if (destination.isNotEmpty()) {
                                 IconButton(onClick = { viewModel.setDestination("") }) {
                                     Text(text = "✕", fontSize = 14.sp, color = Color.Gray)
                                 }
                             } else {
-                                Text(text = "🔍", fontSize = 14.sp)
+                                AppleContainerIcon(
+                                    icon = "🔍",
+                                    size = 28.dp,
+                                    cornerRadius = 8.dp,
+                                    fontSize = 13.sp
+                                )
                             }
                         },
-                        shape = RoundedCornerShape(24.dp), // 배민 스타일 둥글둥글한 라운딩
+                        shape = RoundedCornerShape(24.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color(0xFF0F172A),
-                            unfocusedTextColor = Color(0xFF0F172A),
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
                             focusedContainerColor = Color(0xFFF8FAFC),
                             unfocusedContainerColor = Color(0xFFF8FAFC),
-                            focusedBorderColor = Color(0xFF0284C7),
-                            unfocusedBorderColor = Color(0xFFEFF6FF)
+                            focusedBorderColor = Color(0xFF0071E3),
+                            unfocusedBorderColor = Color(0xFFE2E8F0)
                         ),
                         singleLine = true
                     )
 
-                    if (destinationSuggestions.isNotEmpty()) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = destinationSuggestions.isNotEmpty(),
+                        enter = androidx.compose.animation.expandVertically(
+                            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 420f)
+                        ) + androidx.compose.animation.fadeIn(animationSpec = androidx.compose.animation.core.tween(180)),
+                        exit = androidx.compose.animation.shrinkVertically(
+                            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 420f)
+                        ) + androidx.compose.animation.fadeOut(animationSpec = androidx.compose.animation.core.tween(150))
+                    ) {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = Color.White),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                            shape = RoundedCornerShape(24.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                            shape = RoundedCornerShape(20.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 6.dp)
-                                .border(1.dp, Color(0xFFEFF6FF), RoundedCornerShape(24.dp))
+                                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(20.dp))
                         ) {
                             Column {
-                                destinationSuggestions.forEach { suggestion ->
+                                destinationSuggestions.forEach { place ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { viewModel.selectDestinationSuggestion(suggestion) }
-                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                viewModel.selectDestinationSuggestion(place)
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Text(text = "🏁", fontSize = 11.sp)
-                                        Text(
-                                            text = suggestion,
-                                            fontSize = 11.sp,
-                                            color = Color(0xFF334155),
-                                            fontWeight = FontWeight.Medium
+                                        AppleContainerIcon(
+                                            icon = "🏁",
+                                            size = 32.dp,
+                                            cornerRadius = 10.dp,
+                                            fontSize = 15.sp
                                         )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = place.name,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF0F172A),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (place.category.isNotEmpty()) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .background(Color(0xFFEFF6FF), RoundedCornerShape(6.dp))
+                                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = place.category,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = Color(0xFF0071E3)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            if (place.displayAddress.isNotEmpty()) {
+                                                Text(
+                                                    text = place.displayAddress,
+                                                    fontSize = 12.sp,
+                                                    color = Color(0xFF64748B),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
                                     }
-                                    if (suggestion != destinationSuggestions.last()) {
-                                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                                    if (place != destinationSuggestions.last()) {
+                                        HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
                                     }
                                 }
                             }
@@ -317,12 +461,17 @@ fun HomeScreen(viewModel: GuideUViewModel) {
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(text = "🎯", fontSize = 16.sp)
+                AppleContainerIcon(
+                    icon = "🎯",
+                    size = 28.dp,
+                    cornerRadius = 8.dp,
+                    fontSize = 14.sp
+                )
                 Text(
-                    text = "방문 목적",
-                    fontSize = 14.sp,
+                    text = "어떤 일정으로 가시나요",
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Black,
                     color = Color(0xFF0F172A)
                 )
@@ -350,29 +499,36 @@ fun PurposeGrid(viewModel: GuideUViewModel) {
                     modifier = Modifier
                         .weight(1f)
                         .aspectRatio(1.25f)
-                        .clip(RoundedCornerShape(24.dp)) // 배민 감성 24dp 라운딩
+                        .clip(RoundedCornerShape(20.dp))
                         .background(Color(android.graphics.Color.parseColor(items[i].bgColor)))
                         .border(
                             1.dp,
                             Color(android.graphics.Color.parseColor(items[i].textColor)).copy(alpha = 0.12f),
-                            RoundedCornerShape(24.dp)
+                            RoundedCornerShape(20.dp)
                         )
-                        .clickable {
+                        .bounceClick {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.selectPurpose(items[i].id)
                         }
-                        .padding(14.dp),
+                        .padding(12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text(text = items[i].emoji, fontSize = 32.sp)
-                        Spacer(modifier = Modifier.height(6.dp))
+                        AppleContainerIcon(
+                            icon = items[i].emoji,
+                            size = 46.dp,
+                            cornerRadius = 14.dp,
+                            fontSize = 24.sp,
+                            backgroundColor = Color.White.copy(alpha = 0.85f),
+                            borderColor = Color.White.copy(alpha = 0.9f)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = items[i].title,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(android.graphics.Color.parseColor(items[i].textColor))
                         )
@@ -385,29 +541,36 @@ fun PurposeGrid(viewModel: GuideUViewModel) {
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(1.25f)
-                            .clip(RoundedCornerShape(24.dp)) // 배민 감성 24dp 라운딩
-                        .background(Color(android.graphics.Color.parseColor(items[i + 1].bgColor)))
-                        .border(
-                            1.dp,
-                            Color(android.graphics.Color.parseColor(items[i + 1].textColor)).copy(alpha = 0.12f),
-                            RoundedCornerShape(24.dp)
-                        )
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            viewModel.selectPurpose(items[i + 1].id)
-                        }
-                        .padding(14.dp),
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(android.graphics.Color.parseColor(items[i + 1].bgColor)))
+                            .border(
+                                1.dp,
+                                Color(android.graphics.Color.parseColor(items[i + 1].textColor)).copy(alpha = 0.12f),
+                                RoundedCornerShape(20.dp)
+                            )
+                            .bounceClick {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.selectPurpose(items[i + 1].id)
+                            }
+                            .padding(12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Text(text = items[i + 1].emoji, fontSize = 32.sp)
-                            Spacer(modifier = Modifier.height(6.dp))
+                            AppleContainerIcon(
+                                icon = items[i + 1].emoji,
+                                size = 46.dp,
+                                cornerRadius = 14.dp,
+                                fontSize = 24.sp,
+                                backgroundColor = Color.White.copy(alpha = 0.85f),
+                                borderColor = Color.White.copy(alpha = 0.9f)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = items[i + 1].title,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(android.graphics.Color.parseColor(items[i + 1].textColor))
                             )
